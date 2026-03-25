@@ -2,9 +2,11 @@ import express from "express";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import pool from "./db";
+import authRouter from "./routes/auth";
 
 declare module "express-session" {
   interface SessionData {
+    userId: number;
     username: string;
   }
 }
@@ -15,6 +17,7 @@ const app = express();
 const port = process.env.PORT || 3000;
 
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 app.use(session({
   store: new pgSession({
@@ -31,6 +34,8 @@ app.use(function (req, res, next) {
   res.locals.sessionUser = req.session.username || null;
   next();
 });
+
+app.use("/auth", authRouter);
 
 app.get("/", (_req, res) => {
   res.json({ message: "Hello, World!" });
