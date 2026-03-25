@@ -3,6 +3,7 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import pool from "./db";
 import authRouter from "./routes/auth";
+import { requireAuth } from "./middleware/auth";
 
 declare module "express-session" {
   interface SessionData {
@@ -37,8 +38,8 @@ app.use(function (req, res, next) {
 
 app.use("/auth", authRouter);
 
-app.get("/", (_req, res) => {
-  res.json({ message: "Hello, World!" });
+app.get("/", requireAuth, (req, res) => {
+  res.json({ title: "Express", username: req.session.username });
 });
 
 app.listen(port, () => {
