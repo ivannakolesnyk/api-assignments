@@ -6,12 +6,82 @@ const router = Router();
 
 router.use(requireAuth);
 
+const VALID_LIMITS = [5, 10, 20, 50];
+const VALID_PERIODS = ["all", "7d", "30d"] as const;
+const VALID_SORTS = ["newest", "oldest"] as const;
+
+function buildNotesFilter(userId: number, query: Record<string, unknown>) {
+  const search = typeof query.search === "string" ? query.search.trim() : "";
+  const period = VALID_PERIODS.includes(query.period as any) ? (query.period as string) : "all";
+  const sort = VALID_SORTS.includes(query.sort as any) ? (query.sort as string) : "newest";
+
+  const conditions = ["user_id = $1"];
+  const values: unknown[] = [userId];
+  let paramIndex = 2;
+
+  if (search) {
+    conditions.push(`(title ILIKE $${paramIndex} OR content ILIKE $${paramIndex})`);
+    values.push(`%${search}%`);
+    paramIndex++;
+  }
+
+  if (period === "7d") {
+    conditions.push("created_at >= NOW() - INTERVAL '7 days'");
+  } else if (period === "30d") {
+    conditions.push("created_at >= NOW() - INTERVAL '30 days'");
+  }
+
+  const whereClause = conditions.join(" AND ");
+  const orderClause = sort === "oldest" ? "created_at ASC" : "created_at DESC";
+
+  return { whereClause, values, orderClause, paramIndex, search, period, sort };
+}
+
 router.get("/", async (req: Request, res: Response) => {
-  const result = await pool.query(
-    "SELECT * FROM notes WHERE user_id = $1 ORDER BY created_at DESC",
-    [req.session.userId]
+  const { whereClause, values, orderClause, paramIndex, search, period, sort } =
+    buildNotesFilter(req.session.userId!, req.query);
+
+  const rawLimit = Number(req.query.limit);
+  const limit = VALID_LIMITS.includes(rawLimit) ? rawLimit : 10;
+  const rawPage = Number(req.query.page);
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const offset = (page - 1) * limit;
+
+  const countResult = await pool.query(
+    `SELECT COUNT(*) FROM notes WHERE ${whereClause}`,
+    values
   );
-  res.json(result.rows);
+  const total = parseInt(countResult.rows[0].count, 10);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  const paginatedValues = [...values, limit, offset];
+  const result = await pool.query(
+    `SELECT * FROM notes WHERE ${whereClause} ORDER BY ${orderClause} LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
+    paginatedValues
+  );
+
+  res.json({ notes: result.rows, page, totalPages, search, period, sort, limit });
+});
+
+router.get("/export.csv", async (req: Request, res: Response) => {
+  const { whereClause, values, orderClause } =
+    buildNotesFilter(req.session.userId!, req.query);
+
+  const result = await pool.query(
+    `SELECT id, title, content, created_at FROM notes WHERE ${whereClause} ORDER BY ${orderClause}`,
+    values
+  );
+
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", 'attachment; filename="notes.csv"');
+
+  let csv = "id,title,content,created_at\n";
+  for (const row of result.rows) {
+    const title = `"${String(row.title).replace(/"/g, '""')}"`;
+    const content = `"${String(row.content).replace(/"/g, '""')}"`;
+    csv += `${row.id},${title},${content},${row.created_at}\n`;
+  }
+  res.send(csv);
 });
 
 router.get("/new", (_req: Request, res: Response) => {
