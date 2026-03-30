@@ -40,8 +40,8 @@ app.use(function (req, res, next) {
 app.use("/auth", authRouter);
 app.use("/notes", notesRouter);
 
-app.get("/", requireAuth, (req, res) => {
-  res.json({ title: "Express", username: req.session.username });
+app.get("/", requireAuth, (_req, res) => {
+  res.redirect("/notes");
 });
 
 app.listen(port, () => {

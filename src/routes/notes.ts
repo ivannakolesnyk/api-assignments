@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import pool from "../db";
 import { requireAuth } from "../middleware/auth";
+import { notesListPage, newNotePage, editNotePage } from "../views/notes";
 
 const router = Router();
 
@@ -60,7 +61,16 @@ router.get("/", async (req: Request, res: Response) => {
     paginatedValues
   );
 
-  res.json({ notes: result.rows, page, totalPages, search, period, sort, limit });
+  res.send(notesListPage({
+    notes: result.rows,
+    page,
+    totalPages,
+    search,
+    period,
+    sort,
+    limit,
+    username: req.session.username!,
+  }));
 });
 
 router.get("/export.csv", async (req: Request, res: Response) => {
@@ -84,16 +94,8 @@ router.get("/export.csv", async (req: Request, res: Response) => {
   res.send(csv);
 });
 
-router.get("/new", (_req: Request, res: Response) => {
-  res.send(`
-    <h1>New Note</h1>
-    <form method="POST" action="/notes">
-      <label>Title: <input name="title" required /></label><br/>
-      <label>Content: <textarea name="content"></textarea></label><br/>
-      <button type="submit">Create</button>
-    </form>
-    <a href="/notes">Back</a>
-  `);
+router.get("/new", (req: Request, res: Response) => {
+  res.send(newNotePage(req.session.username!));
 });
 
 router.post("/", async (req: Request, res: Response) => {
@@ -116,16 +118,7 @@ router.get("/:id/edit", async (req: Request, res: Response) => {
   if (result.rows.length === 0) {
     return res.status(404).send("Note not found.");
   }
-  const note = result.rows[0];
-  res.send(`
-    <h1>Edit Note</h1>
-    <form method="POST" action="/notes/${note.id}">
-      <label>Title: <input name="title" value="${note.title}" required /></label><br/>
-      <label>Content: <textarea name="content">${note.content}</textarea></label><br/>
-      <button type="submit">Save</button>
-    </form>
-    <a href="/notes">Back</a>
-  `);
+  res.send(editNotePage(result.rows[0], req.session.username!));
 });
 
 router.post("/:id", async (req: Request, res: Response) => {
